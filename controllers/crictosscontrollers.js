@@ -429,7 +429,6 @@ const saveFcmToken = async (req, res) => {
     } catch (error) {
 
 
-
         return res.status(500).json({
             success: false,
             message: "Internal server error"
@@ -1619,7 +1618,8 @@ const series = async (req, res) => {
 
 
     try {
-        const { id, seriesname, seriestype, startTime, endTime, userZone, isNotify, isactive } = req.body
+        const payload = { ...req.query, ...req.params, ...(req.body || {}) };
+        const { id, seriesname, seriestype, startTime, endTime, userZone, isNotify, isactive } = payload;
 
         if (!seriesname) {
             return res.status(500).send({
@@ -1786,7 +1786,7 @@ const series = async (req, res) => {
 const getAllSeries = async (req, res) => {
     try {
 
-        const payload = { ...req.query, ...req.body };
+        const payload = { ...req.query, ...req.params, ...(req.body || {}) };
         const { seriesid, seriestype, isactive } = payload;
 
 
@@ -1847,8 +1847,8 @@ const getAllSeries = async (req, res) => {
 
 const updateSeriesIsActive = async (req, res) => {
     try {
-        console.log("Body / Query Data for updateSeriesIsActive:", { ...req.query, ...req.body });
-        const payload = { ...req.query, ...req.body };
+        console.log("Body / Query Data for updateSeriesIsActive:", { ...req.query, ...(req.body || {}) });
+        const payload = { ...req.query, ...req.params, ...(req.body || {}) };
         const { id, isactive } = payload;
 
         const targetId = id;
@@ -1931,10 +1931,118 @@ const updateSeriesIsActive = async (req, res) => {
     }
 };
 
+const updateIsActiveSeries = async (req, res) => {
+    try {
+        console.log("Body / Query Data for updateIsActiveSeries:", { ...req.query, ...(req.body || {}) });
+        const payload = { ...req.query, ...req.params, ...(req.body || {}) };
+        const targetId = payload.id || payload.seriesid || payload.seriesId;
+        const rawValue = payload.isActiveSeries !== undefined ? payload.isActiveSeries : payload.isactiveseries;
+
+        if (!targetId) {
+            return res.status(400).json({
+                success: false,
+                message: "Series ID (id) is required"
+            });
+        }
+
+        if (rawValue === undefined || rawValue === null || rawValue === "") {
+            return res.status(400).json({
+                success: false,
+                message: "isActiveSeries (true or false) is required"
+            });
+        }
+
+        let isActiveSeriesBool;
+        if (typeof rawValue === "boolean") {
+            isActiveSeriesBool = rawValue;
+        } else if (typeof rawValue === "string") {
+            const lowerVal = rawValue.trim().toLowerCase();
+            if (lowerVal === "true" || lowerVal === "1") {
+                isActiveSeriesBool = true;
+            } else if (lowerVal === "false" || lowerVal === "0") {
+                isActiveSeriesBool = false;
+            } else {
+                return res.status(400).json({
+                    success: false,
+                    message: "isActiveSeries must be true or false"
+                });
+            }
+        } else if (typeof rawValue === "number") {
+            isActiveSeriesBool = rawValue === 1;
+        } else {
+            return res.status(400).json({
+                success: false,
+                message: "isActiveSeries must be true or false"
+            });
+        }
+
+        // Check if series exists in tblseries
+        const { rows: checkSeries } = await db.query(
+            `SELECT id, seriesname FROM tblseries WHERE id = $1`,
+            [targetId]
+        );
+
+        if (checkSeries.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Series not found"
+            });
+        }
+
+        // Ensure column exists in tblseries (checks for either "isActiveSeries" or isactiveseries)
+        const colCheck = await db.query(`
+            SELECT column_name 
+            FROM information_schema.columns 
+            WHERE table_name = 'tblseries' 
+              AND LOWER(column_name) = 'isactiveseries'
+            LIMIT 1
+        `);
+
+        let colName = '"isActiveSeries"';
+        if (colCheck.rows.length === 0) {
+            await db.query(`ALTER TABLE public.tblseries ADD COLUMN IF NOT EXISTS "isActiveSeries" BOOLEAN DEFAULT true;`);
+        } else {
+            colName = colCheck.rows[0].column_name === 'isactiveseries' ? 'isactiveseries' : `"${colCheck.rows[0].column_name}"`;
+        }
+
+        const updateResult = await db.query(
+            `UPDATE tblseries
+             SET ${colName} = $1, updated_date = CURRENT_TIMESTAMP
+             WHERE id = $2
+             RETURNING id, seriesname, ${colName} AS "isActiveSeries"`,
+            [isActiveSeriesBool, targetId]
+        );
+
+        const updatedSeries = updateResult.rows[0] || { id: Number(targetId), isActiveSeries: isActiveSeriesBool };
+
+        return res.status(200).json({
+            success: true,
+            message: `Series isActiveSeries updated successfully to ${isActiveSeriesBool}`,
+            data: updatedSeries
+        });
+
+    } catch (error) {
+        console.error("Error in updateIsActiveSeries API:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Error updating series isActiveSeries status",
+            error: error.message || error
+        });
+    }
+};
+
 const deleteAllSeries = async (req, res) => {
     try {
 
-        const { id } = req.body;   // ✅ get id from params
+        const payload = { ...req.query, ...req.params, ...(req.body || {}) };
+        const { id } = payload;   // ✅ get id from params/body/query
+
+        if (!id) {
+            return res.status(400).send({
+                success: false,
+                message: "Series ID is required"
+            });
+        }
 
         const result = await db.query(
             "DELETE FROM tblseries WHERE id = $1",
@@ -4300,7 +4408,7 @@ function compareVersions(version1, version2) {
 }
 
 export {
-    createUser, getAllUsers, login, dashboard, Usertype, getUsertype, deleteUsertype, series, getAllSeries, updateSeriesIsActive, deleteAllSeries, Seriestype,
+    createUser, getAllUsers, login, dashboard, Usertype, getUsertype, deleteUsertype, series, getAllSeries, updateSeriesIsActive, updateIsActiveSeries, deleteAllSeries, Seriestype,
     getSeriestype, deleteSeriestype, MatchFormat, deleteMatchFormat, getMatchFormat, schedules, getSchedule, getNext10Matches, getUpdatedTossRecords, updateTossStatus, ContactUS,
     getAllAds, insertAds, createGuestToken, addMatchView, getScheduleViewCount, createteam, getteam, deleteteam, saveFcmToken, submitMatchVote, getMatchVoteResults, getCurrentMatchesVoting,
     getBothTeamsLast5MatchToss, VersionCheck, getfcmtokens, removeads, getRemoveAds,

@@ -59,6 +59,10 @@ CREATE TABLE IF NOT EXISTS tblschedule (
 ALTER TABLE tblschedule
 ALTER COLUMN tosswonstatus TYPE TEXT;
 
+
+ALTER TABLE public.tblseries 
+ADD COLUMN IF NOT EXISTS "isActiveSeries" BOOLEAN DEFAULT false;
+
 CREATE TABLE IF NOT EXISTS "tblContactUS" (
     id SERIAL PRIMARY KEY,
     name TEXT NOT NULL,

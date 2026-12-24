@@ -17,7 +17,8 @@ function getPoolConfig() {
                 new URL(trimmed, "postgres://base");
                 const requiresSsl = trimmed.includes("sslmode=require") ||
                     trimmed.includes("sslmode=verify-full") ||
-                    trimmed.includes("ssl=true");
+                    trimmed.includes("ssl=true") ||
+                    trimmed.includes("supabase.co");
 
                 return {
                     connectionString: trimmed,
@@ -33,7 +34,10 @@ function getPoolConfig() {
     }
 
     // Fallback to separate environment variables
-    const isSsl = process.env.DB_SSL === "true" || process.env.DB_SSL === "require";
+    const isSsl = process.env.DB_SSL === "true" ||
+        process.env.DB_SSL === "require" ||
+        (process.env.DB_HOST || "").includes("supabase.co") ||
+        (process.env.DATABASE_URL || "").includes("supabase.co");
     return {
         user: process.env.DB_USER || process.env.PGUSER || "postgres",
         password: process.env.DB_PASSWORD !== undefined ? String(process.env.DB_PASSWORD) : "postgres",
