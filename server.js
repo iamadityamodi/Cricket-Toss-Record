@@ -9,7 +9,7 @@ import apiLogger from "./middleware/apiLogger.js";
 const app = express();
 
 app.use(apiLogger);
-app.use(express.json());
+app.use(express.json({ type: () => true }));
 app.use(express.urlencoded({ extended: true }));
 
 
