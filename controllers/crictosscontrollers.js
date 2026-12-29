@@ -533,7 +533,7 @@ const createGuestToken = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            message: "Guest token generated successfully",
+            message: "Guest token is generated successfully",
             token: token,
             data: {
                 guestId: guestId,
